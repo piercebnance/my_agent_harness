@@ -1,11 +1,14 @@
 from . import rag
 from .agent import run_agent
+from .agent import MODEL, run_agent
+from .tracing import Tracer, find_trace, format_trace, list_traces
 
 HELP = """Commands:
   /ingest <path>   add a file or folder (.md .txt .rst .py .pdf)
   /sources         list what's in the knowledge base
   /forget <path>   remove a source (use the path shown by /sources)
   /help            show this message
+  /trace [list|<id>]   show the latest run's timeline, list recent runs, or open one by id
   exit             quit"""
 
 
@@ -30,8 +33,16 @@ def handle_command(line: str) -> None:
     elif cmd == "/forget":
         rag.forget(arg)
         print(f"Removed {arg}")
+    elif cmd == "/trace":
+        if arg == "list":
+            paths = list_traces()
+            print("\n".join(p.name for p in paths) or "No traces yet.")
+        else:
+            path = find_trace(arg) if arg else next(iter(list_traces(1)), None)
+            print(format_trace(path) if path else "No traces yet.")
     else:
         print(HELP)
+
 
 
 if __name__ == "__main__":
@@ -43,6 +54,9 @@ if __name__ == "__main__":
         if not q:
             continue
         if q.startswith("/"):
-            handle_command(q)
+            handle_command(q)    
         else:
-            print(run_agent(q))
+            tracer = Tracer(MODEL)
+            print(run_agent(q, tracer=tracer))
+            print(tracer.summary_line())
+        

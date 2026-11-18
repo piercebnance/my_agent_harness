@@ -2,6 +2,7 @@ from types import SimpleNamespace as NS
 from src.harness import agent
 from unittest.mock import patch, MagicMock
 from src.harness import tools
+from src.harness.tracing import Tracer, read_trace
 
 def text_block(t): return NS(type="text", text=t)
 def tool_block(id, name, input): return NS(type="tool_use", id=id, name=name, input=input)
@@ -42,3 +43,17 @@ def test_read_webpage_extracts_text():
 
 def test_blocks_localhost():
     assert "not allowed" in tools.read_webpage("http://127.0.0.1:8000")
+
+
+
+def test_agent_run_is_traced(monkeypatch, tmp_path):
+    fake = FakeClient([
+        NS(stop_reason="tool_use",
+           content=[tool_block("t1", "calculator", {"expression": "2+2"})]),
+        NS(stop_reason="end_turn", content=[text_block("4")]),
+    ])
+    monkeypatch.setattr(agent, "client", fake)
+    tracer = Tracer("m", directory=tmp_path)
+    agent.run_agent("what is 2+2?", tracer=tracer)
+    events = [e["event"] for e in read_trace(tracer.path)]
+    assert events == ["run_start", "model_call", "tool_call", "model_call", "run_end"]
