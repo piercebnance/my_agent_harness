@@ -2,11 +2,12 @@ import hashlib
 from pathlib import Path
 import chromadb
 import re
+import os
 from rank_bm25 import BM25Okapi
 from collections import Counter
 from pypdf import PdfReader 
 
-client = chromadb.PersistentClient(path=".rag_store")   # add to .gitignore
+client = chromadb.PersistentClient(path=os.environ.get("HARNESS_RAG_PATH", ".rag_store"))   # add to .gitignore
 col = client.get_or_create_collection("docs", metadata={"hnsw:space": "cosine"})
 
 def chunk_text(text: str, size: int = 800, overlap: int = 150) -> list[str]:

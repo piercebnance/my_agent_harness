@@ -4,3 +4,5 @@
 __pycache__/
 .rag_store/
 traces/
+evals/traces/
+evals/results/
