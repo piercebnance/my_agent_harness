@@ -1,7 +1,9 @@
+import json
 from . import rag
 from .agent import run_agent
 from .agent import MODEL, run_agent
 from .tracing import Tracer, find_trace, format_trace, list_traces
+from .policy import PolicyEngine
 
 HELP = """Commands:
   /ingest <path>   add a file or folder (.md .txt .rst .py .pdf)
@@ -43,7 +45,11 @@ def handle_command(line: str) -> None:
     else:
         print(HELP)
 
-
+def cli_approver(name: str, args: dict) -> bool:
+    print(f"\n!! The agent wants to run a HIGH-RISK tool: {name}")
+    shown = json.dumps(args, indent=2)
+    print(shown[:1500] + ("\n...[truncated]" if len(shown) > 1500 else ""))
+    return input("Allow this once? [y/N] ").strip().lower() == "y"
 
 if __name__ == "__main__":
     print(HELP)
@@ -57,6 +63,6 @@ if __name__ == "__main__":
             handle_command(q)    
         else:
             tracer = Tracer(MODEL)
-            print(run_agent(q, tracer=tracer))
+            print(run_agent(q, tracer=tracer, policy=PolicyEngine(approver=cli_approver)))
             print(tracer.summary_line())
         

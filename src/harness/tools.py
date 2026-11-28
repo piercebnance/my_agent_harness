@@ -3,6 +3,9 @@ import json
 import string
 import ipaddress
 import socket
+import os
+from pathlib import Path
+from urllib.parse import urljoin
 from urllib.parse import urlparse
 import requests
 from bs4 import BeautifulSoup
@@ -13,6 +16,11 @@ import traceback
 
 MAX_PAGE_CHARS = 8000
 HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; agent-harness/0.1)"}
+
+NOTES_DIR = Path(os.environ.get("HARNESS_NOTES_DIR", "notes")).resolve()
+MAX_NOTE_CHARS = 20000
+
+MAX_REDIRECTS = 3
 
 def calculator(expression: str) -> str:
     allowed = set("0123456789+-*/(). ")
@@ -78,8 +86,7 @@ def search_knowledge(query: str, k: int = 5) -> str:
     return rag.search_knowledge(query, k=k)
 
 def _fetch_clean(url: str) -> tuple[str, str]:
-    """Fetch a page and return (title, full cleaned text)."""
-    resp = requests.get(url, headers=HEADERS, timeout=10)
+    resp = _get_following_safe_redirects(url)
     resp.raise_for_status()
     if "text/html" not in resp.headers.get("Content-Type", ""):
         raise ValueError("not an HTML page")
@@ -118,6 +125,34 @@ def list_sources() -> str:
 
 def read_source(source: str, offset: int = 0) -> str:
     return rag.read_source_text(source, offset)
+
+def write_note(filename: str, content: str) -> str:
+    """Write a .md/.txt file inside NOTES_DIR only. Never overwrites."""
+    if len(content) > MAX_NOTE_CHARS:
+        return "Error: note is too large."
+    target = (NOTES_DIR / filename).resolve()      # resolves ../ and symlinks
+    if target.suffix.lower() not in {".md", ".txt"}:
+        return "Error: only .md and .txt files are allowed."
+    if not target.is_relative_to(NOTES_DIR):
+        return "Error: path is outside the notes directory."
+    if target.exists():
+        return "Error: file already exists."
+    NOTES_DIR.mkdir(parents=True, exist_ok=True)
+    target.write_text(content, encoding="utf-8")
+    return f"Saved {target.name} ({len(content)} chars)."
+
+def _get_following_safe_redirects(url: str):
+    for _ in range(MAX_REDIRECTS + 1):
+        if not _is_safe_url(url):
+            raise ValueError("URL is not allowed")
+        resp = requests.get(url, headers=HEADERS, timeout=10, allow_redirects=False)
+        if getattr(resp, "is_redirect", False) is True:
+            url = urljoin(url, resp.headers.get("Location", ""))
+            continue
+        return resp
+    raise ValueError("too many redirects")
+
+
 
 TOOLS = { #planned tools: code generation, PDF scanner (for articles found online and on my machine)
     "calculator": {
@@ -168,10 +203,10 @@ TOOLS = { #planned tools: code generation, PDF scanner (for articles found onlin
             },
         },
     },
-    "webpage_scanning": {
+    "read_webpage": {
         "fn": read_webpage, #scans a webpage (doesnt work also yet)
         "schema": {
-            "name": "webpage_scanning",
+            "name": "read_webpage",
             "description": "Scan a webpage for content.",
             "input_schema": {
                 "type": "object",
@@ -221,7 +256,19 @@ TOOLS = { #planned tools: code generation, PDF scanner (for articles found onlin
             },
         },
     },
-    
+    "write_note": {
+        "fn": write_note,
+    "schema": {
+        "name": "write_note",
+        "description": "Save a short text note to the notes folder. Requires user approval. "
+                       "Use only when the user explicitly asks you to save something.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"filename": {"type": "string"}, "content": {"type": "string"}},
+            "required": ["filename", "content"],
+            },
+        },
+    },
 }
 
 def run_tool(name: str, args: dict) -> str:

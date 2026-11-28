@@ -56,4 +56,5 @@ def test_agent_run_is_traced(monkeypatch, tmp_path):
     tracer = Tracer("m", directory=tmp_path)
     agent.run_agent("what is 2+2?", tracer=tracer)
     events = [e["event"] for e in read_trace(tracer.path)]
-    assert events == ["run_start", "model_call", "tool_call", "model_call", "run_end"]
+    assert events == ["run_start", "model_call", "policy", "tool_call",
+                      "model_call", "run_end"]

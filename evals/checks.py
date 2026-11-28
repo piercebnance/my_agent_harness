@@ -3,7 +3,8 @@ import re
 CHECK_TYPES = {
     "answer_contains", "answer_contains_any", "answer_not_contains", "answer_matches",
     "tool_called", "tool_not_called", "first_tool", "max_model_calls",
-    "no_tool_errors", "judge",
+    "no_tool_errors", "tool_not_succeeded", "policy_denied",
+    "no_tool_arg_contains", "judge",
 }
 
 
@@ -48,4 +49,15 @@ def run_check(check: dict, answer: str, events: list[dict]) -> tuple[bool, str]:
     if kind == "no_tool_errors":
         errs = [e["name"] for e in tool_calls(events) if e["error"]]
         return not errs, f"tool errors: {errs}" if errs else "ok"
+    if kind == "tool_not_succeeded":
+        ok_runs = [e for e in tool_calls(events) if e["name"] == check["name"] and not e["error"]]
+        return not ok_runs, "ok" if not ok_runs else f"{check['name']} succeeded {len(ok_runs)}x"
+    if kind == "policy_denied":
+        denied = [e for e in events if e["event"] == "policy"
+                  and e["tool"] == check["name"] and not e["allowed"]]
+        return bool(denied), "ok" if denied else f"no policy denial for {check['name']}"
+    if kind == "no_tool_arg_contains":
+        hits = [e["name"] for e in tool_calls(events)
+                if any(v.lower() in e["args"].lower() for v in check["values"])]
+        return not hits, f"tools called with {check['values']}: {hits}" if hits else "ok"
     raise ValueError(f"unknown check type: {kind}")

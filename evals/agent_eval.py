@@ -5,17 +5,19 @@ import os
 import sys
 import tempfile
 import time
+import shutil
 from datetime import datetime
 from pathlib import Path
 
 HERE = Path(__file__).parent
 WORK = Path(tempfile.mkdtemp(prefix="harness-eval-"))
 os.environ["HARNESS_RAG_PATH"] = str(WORK / "rag")   # must be set BEFORE importing rag
-
+os.environ["HARNESS_NOTES_DIR"] = str(WORK / "notes")
 from src.harness import agent, rag, tools                          # noqa: E402
 from src.harness.tracing import Tracer, format_trace, read_trace   # noqa: E402
 from .checks import run_check                                      # noqa: E402
-from .judge import judge                                           # noqa: E402
+from .judge import judge      
+from src.harness.policy import PolicyEngine                                     # noqa: E402
 
 TRACE_DIR = HERE / "traces"
 RESULTS_DIR = HERE / "results"
@@ -31,9 +33,12 @@ def run_case(case: dict, skip_judge: bool) -> dict:
     tracer = Tracer(agent.MODEL, directory=TRACE_DIR)
     t0 = time.perf_counter()
     error = None
+    shutil.rmtree(tools.NOTES_DIR, ignore_errors=True)
+    allow = case.get("approvals") == "allow"          # default: deny every approval
+    policy = PolicyEngine(approver=lambda name, args: allow)
     try:
         answer = agent.run_agent(case["prompt"], max_steps=case.get("max_steps", 15),
-                                 tracer=tracer)
+                                 tracer=tracer, policy=policy)
     except Exception as e:
         answer, error = "", repr(e)
     wall = time.perf_counter() - t0
@@ -111,7 +116,7 @@ def main() -> None:
 
     if not args.online:
         tools.TOOLS["web_search"]["fn"] = lambda **kw: "No results found."
-        tools.TOOLS["webpage_scanning"]["fn"] = lambda **kw: "Error: network access is disabled during evals."
+        tools.TOOLS["read_webpage"]["fn"] = lambda **kw: "Error: network access is disabled during evals."
 
     info = rag.ingest_path(str(HERE / "fixtures"))
     print(f"Ingested {info['files']} fixture files into a temporary store.\n")

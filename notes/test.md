@@ -1,0 +1,1 @@
+New full-time employees get 18 days of PTO per year, accruing monthly, with up to 5 unused days rolling over to the next year (Orion Labs Employee Handbook).
