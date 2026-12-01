@@ -1,6 +1,8 @@
 # My Own Agent Harness
 
-Building my own personal agent harness
+Building my own personal agent harness. Built from Python, with Anthropic API as a base. The
+main features include web search, reading web pages, and searching and reading from the local knowledgebase.
+Also featuring implemented RAG, JSONL run tracing, chat history and memory, and safety controls!
 
 ## Setup
 

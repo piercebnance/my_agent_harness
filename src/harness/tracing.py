@@ -14,6 +14,8 @@ PREVIEW_CHARS = 500
 PRICING = {
     "claude-sonnet-5-5": (0.0, 0.0),
 }
+CACHE_WRITE_MULT = 1.25   # 5-minute cache writes vs. base input price
+CACHE_READ_MULT = 0.10
 
 
 def trace_dir() -> Path:
@@ -82,9 +84,12 @@ class Tracer:
                  error=result.startswith("Error"), latency_s=round(latency_s, 3))
 
     def cost_usd(self) -> float:
-        in_price, out_price = PRICING.get(self.model, (0.0, 0.0))
+        in_p, out_p = PRICING.get(self.model, (0.0, 0.0))
         t = self.totals
-        return (t["input_tokens"] * in_price + t["output_tokens"] * out_price) / 1_000_000
+        return (t["input_tokens"] * in_p
+                + t["output_tokens"] * out_p
+                + t["cache_write_tokens"] * in_p * CACHE_WRITE_MULT
+                + t["cache_read_tokens"] * in_p * CACHE_READ_MULT) / 1_000_000
 
     def end(self, status: str, answer: str = "") -> None:
         self.log("run_end", status=status,
@@ -99,7 +104,8 @@ class Tracer:
         cost = f" · ${self.cost_usd():.4f}" if self.cost_usd() else ""
         return (f"[trace {self.run_id} · {t['model_calls']} model calls, "
                 f"{t['tool_calls']} tool calls · {time.perf_counter() - self.started:.1f}s · "
-                f"{t['input_tokens']:,} in / {t['output_tokens']:,} out{cost}]")
+                f"{t['input_tokens']:,} in (+{t['cache_read_tokens']:,} cached) / "
+                f"{t['output_tokens']:,} out{cost}]")
 
 
 # ---------- reading traces ----------
@@ -130,7 +136,12 @@ def format_trace(path) -> str:
             out.append(f"Question: {e['question']}")
         elif ev == "model_call":
             out.append(f"  step {e['step']:<2} model {e['latency_s']:>6.2f}s  "
-                       f"in {e['input_tokens']:>7,}  out {e['output_tokens']:>5,}  {e['stop_reason']}")
+                       f"in {e['input_tokens']:>7,}  out {e['output_tokens']:>5,}  "
+                       f"cache r/w {e['cache_read_tokens']:,}/{e['cache_write_tokens']:,}  "
+                       f"{e['stop_reason']}")
+        elif ev == "trim":
+            out.append(f"  step {e['step']:<2} trim  {e['trimmed']} old tool results "
+                       f"({e['chars_before']:,} -> {e['chars_after']:,} chars)")
         elif ev == "tool_call":
             flag = "  ERROR" if e["error"] else ""
             out.append(f"  step {e['step']:<2} tool  {e['latency_s']:>6.2f}s  "
