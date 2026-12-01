@@ -5,16 +5,16 @@ main features include web search, reading web pages, and searching and reading f
 Also featuring implemented RAG, JSONL run tracing, chat history and memory, and safety controls!
 
 # Dependencies used throughout:
-anthropic
-python-dotenv
-requests
-beautifulsoup4
-ddgs
-chromadb
-rank-bm25
-sentence-transformers
-pypdf
-pytest
+-anthropic
+-python-dotenv
+-requests
+-beautifulsoup4
+-ddgs
+-chromadb
+-rank-bm25
+-sentence-transformers
+-pypdf
+-pytest
 
 ## Setup
 
