@@ -4,6 +4,18 @@ Building my own personal agent harness. Built from Python, with Anthropic API as
 main features include web search, reading web pages, and searching and reading from the local knowledgebase.
 Also featuring implemented RAG, JSONL run tracing, chat history and memory, and safety controls!
 
+# Dependencies used throughout:
+anthropic
+python-dotenv
+requests
+beautifulsoup4
+ddgs
+chromadb
+rank-bm25
+sentence-transformers
+pypdf
+pytest
+
 ## Setup
 
 From the repository root, install the dependencies and the project into the
